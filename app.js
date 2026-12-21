@@ -1,169 +1,301 @@
-'use strict';
-(function(){
-  const icons = n => '<svg class="ico" aria-hidden="true"><use href="#i-'+n+'"></use></svg>';
-  const money = n => 'Rp '+Number(n).toLocaleString('id-ID');
-  const safe = v => String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const dateISO = d => [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
-  const future = n => { const d = new Date();d.setDate(d.getDate()+n);return dateISO(d); };
-  const dateText = s => new Date(s+'T12:00:00').toLocaleDateString('id-ID',{day:'numeric',month:'short',year:'numeric'});
-  const diffDays = (a,b) => Math.max(0,Math.round((new Date(b+'T12:00:00')-new Date(a+'T12:00:00'))/86400000));
-  const properties=[
-    {id:'p1',name:'Ngarai House',area:'Kawasan Ngarai',category:'Homestay',price:420000,capacity:4,rooms:2,img:'assets/ngarai.webp',desc:'Konsep homestay hangat dengan area duduk dan sentuhan kayu. Cocok sebagai referensi pengalaman menginap keluarga kecil.',fac:['Wi-Fi','Parkir','Dapur','Air hangat']},
-    {id:'p2',name:'Villa Puncak Marapi',area:'Mandiangin',category:'Villa',price:780000,capacity:6,rooms:3,img:'assets/marapi.webp',desc:'Konsep villa berkarakter natural dengan ruang berkumpul yang lapang dan nuansa hijau.',fac:['Wi-Fi','Parkir','Dapur','Sarapan']},
-    {id:'p3',name:'Rumah Kayu Koto',area:'Guguk Panjang',category:'Guest House',price:360000,capacity:3,rooms:1,img:'assets/kayu.webp',desc:'Konsep rumah singgah ringkas dengan material hangat dan kamar yang terang.',fac:['Wi-Fi','Parkir','Air hangat']},
-    {id:'p4',name:'Bungalow Pagi',area:'Aur Kuning',category:'Resort',price:540000,capacity:4,rooms:2,img:'assets/pagi.webp',desc:'Konsep bungalow santai dengan suasana taman untuk liburan pendek.',fac:['Wi-Fi','Dapur','Sarapan','Parkir']}
-  ];
-  const screens=[
-    {id:'welcome',label:'Splash / Welcome',group:'Pembuka',desc:'Identitas homestay Bukittinggi dan titik masuk pengunjung.',points:['Visual khas perjalanan dan tempat menginap','Tombol masuk atau langsung mulai']},
-    {id:'login',label:'Login',group:'Pembuka',desc:'Contoh antarmuka masuk akun, belum terhubung ke sistem identitas.',points:['Kolom email dan kata sandi','Masuk hanya ke sesi simulasi']},
-    {id:'register',label:'Register',group:'Pembuka',desc:'Form daftar yang fokus pada informasi pokok.',points:['Nama, email, dan nomor HP','Validasi formulir di browser']},
-    {id:'home',label:'Beranda',group:'Eksplorasi',desc:'Pencarian cepat, kategori penginapan, dan rekomendasi konsep.',points:['Cari dengan nama atau kawasan','Kategori dan kartu rekomendasi','Pilih properti untuk detail']},
-    {id:'list',label:'Daftar Penginapan',group:'Eksplorasi',desc:'Hasil pencarian dan filter yang bisa diubah.',points:['Filter kategori penginapan','Favorit satu sentuhan','Buka detail properti']},
-    {id:'filters',label:'Filter',group:'Eksplorasi',desc:'Saring pilihan lewat jenis, harga, dan fasilitas.',points:['Filter harga per malam','Pilihan fasilitas','Reset atau terapkan']},
-    {id:'detail',label:'Detail Penginapan',group:'Reservasi',desc:'Foto ilustrasi, fasilitas, deskripsi dan CTA tanggal.',points:['Informasi properti contoh','Simpan favorit','Lanjut memilih tanggal']},
-    {id:'dates',label:'Tanggal & Tamu',group:'Reservasi',desc:'Masukkan tanggal menginap dan jumlah tamu.',points:['Validasi tanggal check-in/out','Penghitung tamu dan unit','Perhitungan harga otomatis']},
-    {id:'summary',label:'Ringkasan Booking',group:'Reservasi',desc:'Tinjau pesanan dan isi data pemesan.',points:['Rincian total per malam','Validasi nama dan kontak','Lanjut ke pilihan pembayaran demo']},
-    {id:'payment',label:'Pembayaran',group:'Reservasi',desc:'Pemilihan metode tanpa transaksi ke gateway.',points:['Transfer, e-wallet, dan bayar di lokasi sebagai opsi contoh','Tombol hanya membuat pesanan simulasi']},
-    {id:'bookings',label:'Pesanan Saya',group:'Akun & bantuan',desc:'Lihat permintaan booking yang dibuat dalam sesi ini.',points:['Kode booking demo dan status','Batal simulasi','Detail tanggal dan total']},
-    {id:'favorites',label:'Favorit Saya',group:'Akun & bantuan',desc:'Daftar properti yang disimpan pengunjung.',points:['Favorit tersimpan selama halaman terbuka','Buka detail atau hapus favorit']},
-    {id:'chat',label:'Chat / Bantuan',group:'Akun & bantuan',desc:'Antarmuka percakapan konsep dengan balasan otomatis.',points:['Contoh obrolan sederhana','Tidak mengirim pesan ke admin nyata']},
-    {id:'account',label:'Akun Saya',group:'Akun & bantuan',desc:'Pusat profil dan navigasi riwayat pengunjung.',points:['Identitas sesi demo','Akses pesanan dan favorit','Keluar dari sesi simulasi']}
-  ];
-  const defaults=()=>({screen:'home',previous:'home',selected:'p1',category:'Semua',search:'',maxPrice:1000000,facilities:[],inDate:future(7),outDate:future(9),guests:2,units:1,name:'',contact:'',notes:'',payment:'Transfer bank',favorites:[],bookings:[],bookingTab:'Semua',userName:'',chat:[{mine:false,text:'Halo! Ini simulasi fitur bantuan. Ada yang ingin ditanyakan seputar cara booking?'}]});
-  let state=defaults(); let history=[]; let toastTimeout;
-  const app=document.getElementById('app');
-  const byId=id=>properties.find(p=>p.id===id)||properties[0];
-  const chosen=()=>byId(state.selected);
-  const nights=()=>diffDays(state.inDate,state.outDate);
-  const total=()=>chosen().price*nights()*state.units;
-  function btnIcon(name,action,cls,aria){return '<button type="button" class="round-btn '+(cls||'')+'" data-action="'+action+'" aria-label="'+aria+'">'+icons(name)+'</button>';}
-  function titleBar(label,back){return '<header class="screen-head">'+btnIcon('arrow-left','back','','Kembali')+'<strong class="screen-title">'+label+'</strong><span style="width:37px"></span></header>';}
-  function tabbar(){
-    const items=[['home','Beranda','home'],['favorites','Favorit','heart'],['bookings','Pesanan','calendar'],['chat','Chat','message'],['account','Akun','user']];
-    return '<nav class="app-nav" aria-label="Navigasi utama">'+items.map(([id,label,ico])=>'<button type="button" data-go="'+id+'" class="'+(state.screen===id?'current':'')+'" aria-label="'+label+'" aria-current="'+(state.screen===id?'page':'false')+'">'+icons(ico)+'<span>'+label+'</span></button>').join('')+'</nav>';
-  }
-  function favButton(id){return '<button class="fav-floating '+(state.favorites.includes(id)?'saved':'')+'" type="button" aria-label="'+(state.favorites.includes(id)?'Hapus favorit':'Simpan favorit')+'" data-fav="'+id+'">'+icons('heart')+'</button>';}
-  function card(p){
-    return '<article class="property-card" data-property="'+p.id+'" tabindex="0" role="button" aria-label="Lihat '+safe(p.name)+'"><div class="property-image-overlay"><img src="'+p.img+'" loading="lazy" alt="Foto suasana penginapan sebagai ilustrasi, bukan '+safe(p.name)+' yang nyata"><span class="photo-note">FOTO ILUSTRASI</span></div>'+favButton(p.id)+'<div class="property-info"><strong>'+safe(p.name)+'</strong><p class="property-location">'+icons('map')+' '+safe(p.area)+'</p><div class="price">'+money(p.price)+'<small> /malam</small></div></div></article>';
-  }
-  function listing(p){
-    return '<article class="listing-card" data-property="'+p.id+'" tabindex="0" role="button" aria-label="Lihat '+safe(p.name)+'"><img src="'+p.img+'" loading="lazy" alt="Foto ilustrasi interior homestay">'+favButton(p.id)+'<div class="property-info"><strong>'+safe(p.name)+'</strong><p class="property-location">'+icons('map')+' '+safe(p.area)+'</p><div class="list-tags"><span>'+safe(p.category)+'</span><span>'+p.capacity+' tamu</span></div><div class="price">'+money(p.price)+'<small> /malam</small></div></div></article>';
-  }
-  function filtered(){return properties.filter(p=>(state.category==='Semua'||state.category===p.category)&&p.price<=state.maxPrice&&state.facilities.every(f=>p.fac.includes(f))&&(!state.search||(p.name+' '+p.area+' '+p.category).toLowerCase().includes(state.search.toLowerCase())));}
-  function welcome(){
-    return '<div class="screen welcome"><div><div class="welcome-mark">'+icons('home')+'</div><h1>Singgah nyaman.<br>Rasa pulang.</h1><p>Jelajahi inspirasi homestay di Bukittinggi.<br>Mulai perjalanan dari sini.</p></div><div class="welcome-illus"><div class="mountain"></div><div class="mountain two"></div><div class="welcome-house"></div></div><div><button class="primary wide-btn" data-go="home">Mulai jelajahi '+icons('arrow-right')+'</button><p class="signin-text">Sudah punya akun? <button data-go="login">Masuk</button></p><p class="disclaimer-inline">Versi demo. Semua properti dan tarif adalah contoh.</p></div></div>';
-  }
-  function auth(mode){
-    const reg=mode==='register';
-    return '<section class="screen">'+titleBar(reg?'Buat Akun Baru':'Selamat Datang','welcome')+'<div class="auth-art"><div class="auth-bubble">'+icons(reg?'user':'home')+'</div><h2>'+(reg?'Buat akun baru.':'Selamat datang<br>kembali.')+'</h2><p>'+(reg?'Siapkan informasi dasarmu untuk simulasi pendaftaran.':'Masuk ke sesi demo untuk melanjutkan perjalananmu.')+'</p></div><form class="form-stack" id="'+(reg?'registerForm':'loginForm')+'">'+(reg?'<label class="field">Nama lengkap<input name="fullName" autocomplete="name" placeholder="Nama kamu" required minlength="2" maxlength="80"></label>':'')+'<label class="field">Email<input type="email" name="email" autocomplete="email" placeholder="nama@email.com" required></label>'+(reg?'<label class="field">Nomor HP<input type="tel" name="phone" autocomplete="tel" placeholder="08xxxxxxxxxx" required pattern="[0-9+ ]{9,17}"></label>':'')+'<label class="field">Kata sandi (hanya demo)<input type="password" name="password" placeholder="Minimal 8 karakter" required minlength="8" autocomplete="'+(reg?'new-password':'current-password')+'"></label><p class="tiny">Tidak ada akun yang dibuat. Kata sandi tidak disimpan atau dikirim.</p><button class="primary" type="submit">'+(reg?'Daftar ke sesi demo':'Masuk ke sesi demo')+'</button></form><div class="auth-alt">'+(reg?'Sudah punya akun? <button data-go="login">Masuk</button>':'Belum punya akun? <button data-go="register">Daftar</button>')+'</div><div class="spacer-grow"></div></section>';
-  }
-  function home(){
-    return '<section class="screen"><div class="screen-head" style="padding-bottom:5px"><div class="brand-small">'+icons('home')+' home<span class="brand-emph">stay</span></div><div class="loc-pill">'+icons('map')+' Bukittinggi</div>'+btnIcon('bell','notifications','','Notifikasi demo')+'</div><div class="app-pad"><p class="home-greeting">Halo, selamat datang!<strong>Temukan tempat istirahatmu.</strong></p><form class="search-box" id="searchForm">'+icons('search')+'<input id="searchInput" placeholder="Cari nama atau kawasan..." aria-label="Cari homestay" value="'+safe(state.search)+'"><button type="button" data-go="filters" aria-label="Buka filter">'+icons('sliders')+'</button></form><div class="quick-cats">'+[['Homestay','home'],['Villa','mountain'],['Guest House','users'],['Resort','leaf']].map(([name,ico])=>'<button class="quick-cat" data-category="'+name+'"><span>'+icons(ico)+'</span>'+name+'</button>').join('')+'</div><div class="promo-banner"><div><span class="tag warm">Jelajah Bukittinggi</span><h3>Liburan santai, mulai dari sini.</h3><p>Rencanakan penginapan sesuai kebutuhanmu.</p></div><div class="promo-art"></div></div><div class="section-head"><h2 class="section-title">Pilihan untuk dijelajahi</h2><button data-go="list">Lihat semua</button></div><div class="property-grid">'+properties.slice(0,4).map(card).join('')+'</div><p class="disclaimer-inline">Semua nama homestay, tarif dan foto merupakan data ilustrasi untuk pengujian desain.</p></div>'+tabbar()+'</section>';
-  }
-  function list(){
-    const options=['Semua','Homestay','Villa','Guest House','Resort'];
-    const result=filtered();
-    return '<section class="screen">'+titleBar('Cari Penginapan','home')+'<div class="app-pad"><form class="search-box" id="searchForm" style="margin-top:3px;margin-bottom:7px">'+icons('search')+'<input id="searchInput" placeholder="Cari homestay atau kawasan" aria-label="Cari homestay" value="'+safe(state.search)+'"><button data-go="filters" type="button" aria-label="Buka filter">'+icons('sliders')+'</button></form></div><div class="chips">'+options.map(c=>'<button class="chip '+(state.category===c?'active':'')+'" data-category="'+c+'">'+c+'</button>').join('')+'</div><div class="app-pad"><div class="list-meta"><span>'+result.length+' pilihan demo ditemukan</span><button class="text-button" data-go="filters">'+icons('sliders')+' Filter</button></div><div class="listings">'+(result.length?result.map(listing).join(''):'<div class="empty-state">'+icons('search')+'<h3>Belum ada yang cocok</h3>Ubah kata kunci atau reset filter.<div style="margin-top:12px"><button class="soft-button" data-action="clear-filter">Reset filter</button></div></div>')+'</div></div>'+tabbar()+'</section>';
-  }
-  function filters(){
-    const cats=['Semua','Homestay','Villa','Guest House','Resort'];const facs=['Wi-Fi','Parkir','Dapur','Sarapan','Air hangat'];
-    return '<section class="screen">'+titleBar('Filter Penginapan','list')+'<div class="filter-panel"><div class="filter-group"><h3 class="filter-label">Jenis penginapan</h3><div class="filter-grid">'+cats.map(c=>'<button class="filter-chip '+(state.category===c?'active':'')+'" data-category="'+c+'">'+c+'</button>').join('')+'</div></div><div class="filter-group"><h3 class="filter-label">Harga per malam</h3><div class="range-row"><span>Hingga '+money(state.maxPrice)+'</span><strong>Data simulasi</strong></div><input class="range-input" type="range" min="300000" max="1000000" step="20000" value="'+state.maxPrice+'" id="maxPrice" aria-label="Harga maksimum"></div><div class="filter-group"><h3 class="filter-label">Fasilitas</h3><div class="checks-grid">'+facs.map(f=>'<label class="checkbox-row"><input class="filter-fac" type="checkbox" value="'+f+'" '+(state.facilities.includes(f)?'checked':'')+'>'+f+'</label>').join('')+'</div></div><p class="disclaimer-inline">Filter hanya digunakan pada empat properti fiktif dalam demo.</p><div class="spacer-grow"></div><div class="filter-actions" style="margin-top:30px"><button class="outlined" data-action="clear-filter">Reset</button><button class="primary" data-go="list">Terapkan '+icons('arrow-right')+'</button></div></div></section>';
-  }
-  function detail(){
-    const p=chosen(),isFav=state.favorites.includes(p.id);
-    const featIcons={'Wi-Fi':'wifi','Parkir':'car','Dapur':'coffee','Sarapan':'coffee','Air hangat':'leaf'};
-    return '<section class="screen"><div class="detail-hero"><img src="'+p.img+'" alt="Foto ilustrasi suasana penginapan, bukan properti asli"><div class="floating-actions">'+btnIcon('arrow-left','back','white','Kembali')+'<div class="right-actions">'+btnIcon('share','share','white','Bagikan informasi demo')+'<button class="round-btn white" data-fav="'+p.id+'" aria-label="'+(isFav?'Hapus favorit':'Simpan favorit')+'" style="color:'+(isFav?'#d66552':'#285a45')+'">'+icons('heart')+'</button></div></div><span class="detail-photo-label">1 / 1 · ilustrasi</span></div><div class="detail-main"><span class="tag">KONSEP '+safe(p.category)+'</span><h1>'+safe(p.name)+'</h1><div class="detail-sub">'+icons('map')+' '+safe(p.area)+', Bukittinggi <span>Hingga '+p.capacity+' tamu</span></div><div class="features">'+p.fac.map(f=>'<div class="feature"><span>'+icons(featIcons[f]||'check')+'</span>'+f+'</div>').join('')+'</div><div class="section-head" style="margin-top:22px"><h2 class="section-title">Tentang penginapan</h2></div><p class="detail-description">'+safe(p.desc)+'</p><p class="disclaimer-inline">Foto, nama, fasilitas, ketersediaan dan tarif adalah contoh untuk desain, bukan listing yang dapat dipesan.</p></div><div class="spacer-grow"></div><div class="detail-footer"><div><small class="tiny">Mulai dari (simulasi)</small><div class="price">'+money(p.price)+'<small> /malam</small></div></div><button class="primary" data-go="dates">Pilih tanggal '+icons('arrow-right')+'</button></div></section>';
-  }
-  function dates(){
-    const p=chosen();
-    return '<section class="screen">'+titleBar('Pilih Tanggal & Tamu','detail')+'<div class="app-pad"><h2 style="font-size:20px;margin:10px 0 7px">Kapan ingin menginap?</h2><p class="tiny">Atur tanggal dan jumlah tamu. Harga hanya simulasi.</p></div><div class="date-card"><div class="date-fields"><label class="field">Check-in<input id="inDate" type="date" min="'+future(0)+'" value="'+state.inDate+'"></label><label class="field">Check-out<input id="outDate" type="date" min="'+future(1)+'" value="'+state.outDate+'"></label></div><p class="date-help">'+icons('calendar')+' Minimal 1 malam. Tanggal tersedia tidak terhubung ke inventori asli.</p></div><div class="app-pad"><h3 class="section-title">Jumlah tamu & unit</h3>'+counterRow('Tamu','Maks. '+p.capacity+' orang','guests',state.guests,1,p.capacity)+counterRow('Unit','Contoh pemesanan unit','units',state.units,1,3)+'</div><div class="spacer-grow"></div><div class="calc-box"><div><small>Estimasi '+nights()+' malam × '+state.units+' unit</small><strong style="display:block;margin-top:5px">'+money(total())+'</strong></div>'+icons('calendar')+'</div><div class="wide-bottom"><button class="primary" data-action="to-summary" '+(nights()<1||state.guests>p.capacity?'disabled':'')+'>Lihat ringkasan '+icons('arrow-right')+'</button></div></section>';
-  }
-  function counterRow(title,desc,key,val,min,max){return '<div class="counter-row"><div><strong>'+title+'</strong><p>'+desc+'</p></div><div class="counter-control"><button type="button" data-counter="'+key+':-1" aria-label="Kurangi '+title+'" '+(val<=min?'disabled':'')+'>−</button><span>'+val+'</span><button type="button" data-counter="'+key+':1" aria-label="Tambah '+title+'" '+(val>=max?'disabled':'')+'>+</button></div></div>';}
-  function summary(){
-    const p=chosen();
-    return '<section class="screen">'+titleBar('Ringkasan Pesanan','dates')+'<div class="app-pad" style="padding-top:14px"><div class="summary-property"><img src="'+p.img+'" alt="Foto ilustrasi"><div><strong>'+safe(p.name)+'</strong><p>'+safe(p.area)+', Bukittinggi</p><span class="tag" style="margin-top:8px">'+p.category+'</span></div></div><div class="summary-box"><h3 class="section-title">Detail menginap</h3>'+summaryLine('Check-in',dateText(state.inDate))+summaryLine('Check-out',dateText(state.outDate))+summaryLine('Durasi',nights()+' malam')+summaryLine('Tamu',state.guests+' orang')+summaryLine('Unit',state.units+' unit')+'</div><div class="summary-box"><h3 class="section-title">Rincian biaya (demo)</h3>'+summaryLine(money(p.price)+' × '+nights()+' malam × '+state.units+' unit',money(total()))+'<div class="summary-line summary-total"><span>Total simulasi</span><strong>'+money(total())+'</strong></div></div><form id="guestForm"><div class="section-head"><h3 class="section-title">Data pemesan</h3></div><div style="display:grid;gap:10px"><label class="field">Nama lengkap<input name="guestName" maxlength="80" minlength="2" required placeholder="Nama sesuai identitas" value="'+safe(state.name)+'"></label><label class="field">Nomor HP / email<input name="contact" maxlength="100" required placeholder="Kontak untuk dihubungi" value="'+safe(state.contact)+'"></label><button class="primary" type="submit" style="min-height:48px;margin-top:5px">Lanjut ke pembayaran demo '+icons('arrow-right')+'</button></div></form><p class="disclaimer-inline">Form ini tidak mengirim data ke server. Informasi hanya dipakai selama sesi demo terbuka.</p></div></section>';
-  }
-  function summaryLine(a,b){return '<div class="summary-line"><span>'+a+'</span><strong>'+b+'</strong></div>';}
-  function payment(){
-    return '<section class="screen">'+titleBar('Metode Pembayaran','summary')+'<div class="app-pad"><h2 style="font-size:19px;margin:12px 0 4px">Pilih cara pembayaran</h2><p class="tiny">Belum ada pembayaran aktif. Ini hanya simulasi pilihan metode.</p></div><div class="payment-options">'+[['Transfer bank','credit'],['E-Wallet','phone'],['Bayar di lokasi','home']].map(([name,ico])=>'<button class="payment-option '+(state.payment===name?'selected':'')+'" data-payment="'+name+'">'+icons(ico)+name+'<span class="radio-dot"></span></button>').join('')+'</div><div class="notice">'+icons('lock')+'<span>Tidak ada transaksi, transfer, invoice atau instruksi pembayaran sungguhan pada demo ini.</span></div><div class="spacer-grow"></div><div class="payment-total"><span class="tiny">Total pemesanan simulasi</span><strong>'+money(total())+'</strong><span class="tiny">'+nights()+' malam, '+state.units+' unit</span></div><div class="wide-bottom"><button class="primary" data-action="complete-booking">Buat booking simulasi '+icons('check')+'</button></div></section>';
-  }
-  function bookings(){
-    const items=state.bookings.filter(b=>state.bookingTab==='Semua'||(state.bookingTab==='Aktif'&&b.status!=='Dibatalkan')||(state.bookingTab==='Dibatalkan'&&b.status==='Dibatalkan'));
-    return '<section class="screen">'+titleBar('Pesanan Saya','home')+'<div class="chips">'+['Semua','Aktif','Dibatalkan'].map(t=>'<button class="chip '+(state.bookingTab===t?'active':'')+'" data-booking-tab="'+t+'">'+t+'</button>').join('')+'</div><div class="app-pad" style="padding-top:12px">'+(items.length?items.map(b=>{const p=byId(b.property);return '<article class="booking-card"><div class="booking-card-top"><img src="'+p.img+'" alt="Ilustrasi properti"><div><h3>'+safe(p.name)+'</h3><p>'+dateText(b.inDate)+' - '+dateText(b.outDate)+'</p><p>'+safe(b.code)+' · '+b.guests+' tamu</p><span class="status-pill '+(b.status==='Dibatalkan'?'cancel':'')+'">'+b.status+'</span></div></div><div class="booking-card-actions"><span>'+money(b.total)+' · '+safe(b.payment)+'</span>'+(b.status==='Dibatalkan'?'':'<button class="soft-button" data-cancel="'+b.code+'">Batalkan demo</button>')+'</div></article>';}).join(''):'<div class="empty-state">'+icons('calendar')+'<h3>Belum ada pesanan</h3>Buat booking simulasi dari detail homestay untuk melihatnya di sini.<div style="margin-top:12px"><button class="primary" data-go="list">Cari penginapan</button></div></div>')+'<p class="disclaimer-inline">Kode HB-DEMO hanya berlaku selama halaman ini terbuka. Tidak tercatat sebagai reservasi nyata.</p></div>'+tabbar()+'</section>';
-  }
-  function favorites(){
-    const items=properties.filter(p=>state.favorites.includes(p.id));
-    return '<section class="screen">'+titleBar('Favorit Saya','home')+'<div class="app-pad"><p class="tiny" style="margin:9px 0 15px">Simpan referensi homestay untuk dilihat lagi selama sesi demo.</p><div class="listings">'+(items.length?items.map(listing).join(''):'<div class="empty-state">'+icons('heart')+'<h3>Daftar favorit kosong</h3>Ketuk ikon hati pada kartu homestay untuk menyimpannya.<div style="margin-top:12px"><button class="primary" data-go="list">Jelajahi penginapan</button></div></div>')+'</div></div>'+tabbar()+'</section>';
-  }
-  function chat(){
-    return '<section class="screen">'+titleBar('Chat & Bantuan','home')+'<div class="app-pad" style="padding:11px 20px;background:white;display:flex;gap:10px;align-items:center;border-bottom:1px solid #ebf0ea"><div class="chat-avatar">'+icons('message')+'</div><div><strong style="font-size:12px">Asisten Demo</strong><p class="tiny" style="margin-top:4px">Balasan otomatis · bukan operator</p></div><span class="tag" style="margin-left:auto">Demo</span></div><div class="chat-thread">'+state.chat.map(c=>'<div class="bubble '+(c.mine?'mine':'')+'">'+safe(c.text)+'</div>').join('')+'</div><form class="chat-compose" id="chatForm"><input name="message" maxlength="250" required placeholder="Tulis pesan demo..." aria-label="Pesan simulasi"><button type="submit" aria-label="Kirim pesan">'+icons('arrow-right')+'</button></form>'+tabbar()+'</section>';
-  }
-  function account(){
-    const rows=[['user','Data pribadi','profile'],['calendar','Riwayat pesanan','bookings'],['heart','Favorit saya','favorites'],['credit','Metode pembayaran','payment-info'],['bell','Notifikasi','notifications'],['help','Pusat bantuan','chat']];
-    return '<section class="screen">'+titleBar('Akun Saya','home')+'<div class="profile-hero"><div class="profile-avatar">'+icons('user')+'</div><h2>'+safe(state.userName||'Pengunjung Demo')+'</h2><p>'+(state.userName?'Akun contoh · tidak tersimpan':'Belum masuk · sesi simulasi')+'</p><button class="soft-button" style="margin-top:14px" data-go="'+(state.userName?'register':'login')+'">'+(state.userName?'Edit lewat demo':'Masuk ke akun demo')+'</button></div><div class="profile-menu">'+rows.map(([ico,label,action])=>'<button class="profile-row" data-action="'+action+'">'+icons(ico)+label+icons('arrow-right')+'</button>').join('')+'</div><div style="padding:0 16px"><button class="profile-row danger" style="border-radius:12px" data-action="logout">'+icons('close')+' Reset sesi masuk</button><p class="disclaimer-inline">Semua fitur akun di halaman ini hanya untuk evaluasi desain, tidak terhubung ke backend.</p></div>'+tabbar()+'</section>';
-  }
-  function render(){
-    const renderers={welcome,login:()=>auth('login'),register:()=>auth('register'),home,list,filters,detail,dates,summary,payment,bookings,favorites,chat,account};
-    app.innerHTML=renderers[state.screen]();
-    const current=screens.find(s=>s.id===state.screen),idx=screens.indexOf(current);
-    document.getElementById('screenMenu').innerHTML=screens.map((s,i)=>(i===0||s.group!==screens[i-1].group?'<div class="menu-group-title">'+safe(s.group)+'</div>':'')+'<button class="screen-menu-item '+(state.screen===s.id?'active':'')+'" data-go="'+s.id+'" '+(state.screen===s.id?'aria-current="page"':'')+'><span class="menu-num">'+String(i+1).padStart(2,'0')+'</span>'+safe(s.label)+'</button>').join('');
-    document.getElementById('screenNum').textContent=String(idx+1).padStart(2,'0');
-    document.getElementById('notesTitle').textContent=current.label;
-    document.getElementById('notesDesc').textContent=current.desc;
-    document.getElementById('notesPoints').innerHTML=current.points.map(p=>'<div>'+icons('check')+'<span>'+safe(p)+'</span></div>').join('');
-    document.getElementById('studioTitle').textContent=state.screen==='home'?'Temukan tempat pulang yang nyaman.':current.label+' · Homestay Bukittinggi';
-  }
-  function go(screen,fromBack=false){
-    if(!screens.some(s=>s.id===screen))return;
-    if(state.screen!==screen&&!fromBack)history.push(state.screen);
-    state.screen=screen;
-    render();app.scrollTop=0;
-  }
-  function toast(msg){const n=document.getElementById('toast');n.textContent=msg;n.classList.add('show');clearTimeout(toastTimeout);toastTimeout=setTimeout(()=>n.classList.remove('show'),2600);}
-  function clearFilters(){state.category='Semua';state.search='';state.maxPrice=1000000;state.facilities=[];render();}
-  document.addEventListener('click',e=>{
-    const fav=e.target.closest('[data-fav]');if(fav){e.stopPropagation();const id=fav.dataset.fav;state.favorites=state.favorites.includes(id)?state.favorites.filter(x=>x!==id):[...state.favorites,id];render();toast(state.favorites.includes(id)?'Disimpan ke favorit demo':'Dihapus dari favorit');return;}
-    const listing=e.target.closest('[data-property]');if(listing){state.selected=listing.dataset.property;go('detail');return;}
-    const category=e.target.closest('[data-category]');if(category){state.category=category.dataset.category;if(state.screen!=='filters')go('list');else render();return;}
-    const pay=e.target.closest('[data-payment]');if(pay){state.payment=pay.dataset.payment;render();return;}
-    const tab=e.target.closest('[data-booking-tab]');if(tab){state.bookingTab=tab.dataset.bookingTab;render();return;}
-    const counter=e.target.closest('[data-counter]');if(counter){const [key,delta]=counter.dataset.counter.split(':');let max=key==='guests'?chosen().capacity:3;state[key]=Math.max(1,Math.min(max,state[key]+Number(delta)));render();return;}
-    const cancel=e.target.closest('[data-cancel]');if(cancel){if(!window.confirm('Batalkan booking simulasi ini?'))return;const b=state.bookings.find(x=>x.code===cancel.dataset.cancel);if(b)b.status='Dibatalkan';render();toast('Booking demo dibatalkan');return;}
-    const action=e.target.closest('[data-action]');if(action){const name=action.dataset.action;
-      if(name==='back'){go(history.pop()||'home',true);return;}
-      if(name==='prev-screen'||name==='next-screen'){const i=screens.findIndex(s=>s.id===state.screen);go(screens[Math.min(screens.length-1,Math.max(0,i+(name==='next-screen'?1:-1)))].id);return;}
-      if(name==='reset'){if(window.confirm('Reset semua data simulasi dan kembali ke beranda?')){state=defaults();history=[];go('home',true);toast('Demo direset');}return;}
-      if(name==='clear-filter'){clearFilters();toast('Filter direset');return;}
-      if(name==='to-summary'){if(nights()<1)return toast('Tanggal check-out harus setelah check-in');go('summary');return;}
-      if(name==='complete-booking'){if(nights()<1||!state.name||!state.contact)return toast('Lengkapi data pemesan dan tanggal');const code='HB-DEMO-'+Math.random().toString(36).slice(2,8).toUpperCase();state.bookings.unshift({code,property:state.selected,inDate:state.inDate,outDate:state.outDate,total:total(),guests:state.guests,units:state.units,payment:state.payment,status:'Menunggu konfirmasi (demo)'});state.bookingTab='Semua';go('bookings');toast('Booking simulasi '+code+' dibuat');return;}
-      if(name==='logout'){state.userName='';render();toast('Sesi demo direset');return;}
-      if(name==='profile'){go('register');return;}
-      if(name==='bookings'||name==='favorites'||name==='chat'){go(name);return;}
-      if(name==='notifications'||name==='payment-info'){toast('Fitur '+(name==='notifications'?'notifikasi':'metode pembayaran')+' belum aktif di demo');return;}
-      if(name==='share'){if(navigator.clipboard && location.protocol.startsWith('http'))navigator.clipboard.writeText(location.href).then(()=>toast('Tautan demo disalin')).catch(()=>toast('Tautan demo dapat disalin dari browser'));else toast('Tautan demo dapat disalin dari browser');return;}
-    }
-    const link=e.target.closest('[data-go]');if(link){e.preventDefault();go(link.dataset.go);return;}
-  });
-  app.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches('[data-property]')){e.preventDefault();state.selected=e.target.dataset.property;go('detail');}});
-  document.addEventListener('input',e=>{if(e.target.id==='searchInput')state.search=e.target.value;});
-  document.addEventListener('change',e=>{
-    if(e.target.id==='inDate'){state.inDate=e.target.value;if(state.outDate<=state.inDate){const next=new Date(state.inDate+'T12:00:00');next.setDate(next.getDate()+1);state.outDate=dateISO(next);}render();}
-    if(e.target.id==='outDate'){state.outDate=e.target.value;render();}
-    if(e.target.id==='maxPrice'){state.maxPrice=Number(e.target.value);render();}
-    if(e.target.classList.contains('filter-fac')){const v=e.target.value;state.facilities=e.target.checked?[...new Set([...state.facilities,v])]:state.facilities.filter(x=>x!==v);}
-  });
-  document.addEventListener('submit',e=>{
-    e.preventDefault();
-    const form=e.target;
-    if(form.id==='searchForm'){go('list');return;}
-    if(form.id==='guestForm'){
-      const name=form.elements.guestName.value.trim(),contact=form.elements.contact.value.trim();
-      if(name.length<2||contact.length<5){toast('Isi nama dan kontak dengan benar');return;}
-      state.name=name;state.contact=contact;go('payment');return;
-    }
-    if(form.id==='loginForm'){state.userName=form.elements.email.value.split('@')[0];go('account');toast('Masuk ke sesi demo, bukan akun nyata');return;}
-    if(form.id==='registerForm'){state.userName=form.elements.fullName.value.trim();go('account');toast('Profil demo dibuat, tidak disimpan ke server');return;}
-    if(form.id==='chatForm'){const msg=form.elements.message.value.trim();if(!msg)return;state.chat.push({mine:true,text:msg},{mine:false,text:'Terima kasih. Ini contoh balasan otomatis untuk melihat tampilan chat. Belum ada operator yang menerima pesanmu.'});render();app.scrollTop=app.scrollHeight;return;}
-  });
-  render();
-})();
+"use strict";
+/* Homestay Bukittinggi — demo realistis. Seluruh data adalah contoh (demo). */
+const WA_DEMO = "6281200000000";
+const PROPERTIES = [
+ {id:"ngarai-house",name:"Ngarai House",area:"Ngarai Sianok",type:"Rumah utuh",price:420000,was:525000,rating:4.9,reviews:214,guests:6,bedrooms:3,baths:2,distJam:2.4,distNgarai:0.4,img:"assets/ngarai.webp",gallery:["assets/ngarai.webp","assets/stay-07.svg","assets/stay-09.svg"],badge:"Favorit tamu",facilities:["WiFi cepat","Sarapan","Dapur","Parkir mobil","Air panas","Teras view ngarai"],desc:"Rumah kayu hangat menghadap lembah Ngarai Sianok. Bangun pagi dengan kabut tipis, sarapan lontong sayur, dan kopi dari teras belakang. Cocok untuk keluarga yang ingin tenang tapi tetap dekat pusat kota."},
+ {id:"jam-gadang-residence",name:"Jam Gadang Residence",area:"Jam Gadang",type:"Apartemen",price:385000,was:450000,rating:4.8,reviews:327,guests:4,bedrooms:2,baths:1,distJam:0.3,distNgarai:1.8,img:"assets/stay-05.svg",gallery:["assets/stay-05.svg","assets/stay-07.svg","assets/stay-12.svg"],badge:"Dekat Jam Gadang",facilities:["WiFi cepat","AC","Lift","Dapur mini","Mesin cuci","Rooftop"],desc:"Tinggal selangkah dari Jam Gadang dan Pasar Atas. Malam hari tinggal jalan kaki cari sate dan kerupuk kuah. Unit bersih, check-in mandiri, cocok untuk pasangan dan keluarga kecil."},
+ {id:"villa-puncak-marapi",name:"Villa Puncak Marapi",area:"Panorama",type:"Villa",price:780000,was:950000,rating:4.9,reviews:156,guests:8,bedrooms:4,baths:3,distJam:3.1,distNgarai:2.2,img:"assets/stay-06.svg",gallery:["assets/stay-06.svg","assets/stay-08.svg","assets/stay-10.svg"],badge:"Sarapan termasuk",facilities:["WiFi cepat","Kolam renang","Sarapan","Dapur lengkap","Parkir 3 mobil","Area BBQ","AC"],desc:"Villa luas dengan halaman dan kolam, latar Gunung Marapi di pagi cerah. Ruang keluarga besar untuk kumpul, dapur lengkap, dan tuan rumah siap bantu sewa mobil wisata."},
+ {id:"rumah-kayu-koto",name:"Rumah Kayu Koto",area:"Mandiangin",type:"Rumah utuh",price:360000,was:0,rating:4.7,reviews:98,guests:5,bedrooms:2,baths:1,distJam:2.9,distNgarai:3.4,img:"assets/kayu.webp",gallery:["assets/kayu.webp","assets/stay-07.svg","assets/stay-09.svg"],badge:"Nuansa kampung",facilities:["WiFi","Sarapan","Dapur","Parkir motor","Air panas","Kebun"],desc:"Rumah kayu gaya Minang di kampung yang asri. Pagi dengar ayam berkokok, sore jalan ke sawah. Pengalaman pulang kampung yang sesungguhnya, harga tetap bersahabat."},
+ {id:"bungalow-pagi",name:"Bungalow Pagi",area:"Guguk Panjang",type:"Bungalow",price:540000,was:640000,rating:4.8,reviews:187,guests:4,bedrooms:2,baths:2,distJam:1.6,distNgarai:2.0,img:"assets/pagi.webp",gallery:["assets/pagi.webp","assets/stay-10.svg","assets/stay-12.svg"],badge:"Favorit tamu",facilities:["WiFi cepat","AC","Sarapan","Taman","Parkir mobil","Air panas"],desc:"Bungalow mungil di taman rindang, 5 menit berkendara ke Jam Gadang. Kamar terang, kasur empuk, dan sarapan bubur kampiun yang selalu dipuji tamu."},
+ {id:"griya-aur-kuning",name:"Griya Aur Kuning",area:"Aur Kuning",type:"Kamar keluarga",price:275000,was:320000,rating:4.6,reviews:243,guests:3,bedrooms:1,baths:1,distJam:1.9,distNgarai:3.0,img:"assets/stay-09.svg",gallery:["assets/stay-09.svg","assets/stay-07.svg","assets/stay-05.svg"],badge:"Harga hemat",facilities:["WiFi","AC","Air panas","Parkir motor","Dispenser"],desc:"Pilihan hemat dekat terminal dan Pasar Aur Kuning, pas untuk transit atau belanja grosir. Kamar bersih, tuan rumah sigap, titip bagasi gratis."},
+ {id:"teratai-suite",name:"Teratai Suite Bukittinggi",area:"Jam Gadang",type:"Suite",price:650000,was:780000,rating:4.9,reviews:412,guests:3,bedrooms:1,baths:1,distJam:0.6,distNgarai:2.1,img:"assets/stay-10.svg",gallery:["assets/stay-10.svg","assets/stay-12.svg","assets/stay-08.svg"],badge:"Rating tertinggi",facilities:["WiFi cepat","AC","Sarapan","Bathtub","Gym mini","Resepsionis 24 jam"],desc:"Suite elegan di jantung kota dengan layanan setara hotel bintang empat. Sarapan prasmanan, kamar kedap suara, dan concierge siap atur tur Ngarai Sianok."},
+ {id:"pondok-sianok",name:"Pondok Sianok Asri",area:"Ngarai Sianok",type:"Pondok",price:315000,was:0,rating:4.7,reviews:76,guests:2,bedrooms:1,baths:1,distJam:3.8,distNgarai:0.2,img:"assets/stay-11.svg",gallery:["assets/stay-11.svg","assets/ngarai.webp","assets/stay-09.svg"],badge:"View ngarai",facilities:["WiFi","Sarapan","Teras view ngarai","Parkir motor","Air panas"],desc:"Pondok romantis tepat di tepi Ngarai Sianok. Sunset dari teras, malam sejuk alami tanpa AC. Favorit pasangan yang cari ketenangan."},
+ {id:"rumah-gadang-stay",name:"Rumah Gadang Stay",area:"Mandiangin",type:"Rumah utuh",price:590000,was:700000,rating:4.8,reviews:134,gurooms:0,bedrooms:3,baths:2,guests:7,distJam:3.3,distNgarai:4.0,img:"assets/marapi.webp",gallery:["assets/marapi.webp","assets/stay-07.svg","assets/stay-10.svg"],badge:"Keluarga besar",facilities:["WiFi cepat","Dapur lengkap","Parkir 2 mobil","Mushola","Air panas","Mesin cuci"],desc:"Rumah besar beratap gonjong untuk rombongan keluarga. Ruang tengah luas untuk acara, dapur siap masak rendang, dan halaman aman untuk anak bermain."},
+ {id:"kamar-kota-tua",name:"Kamar Kota Tua",area:"Guguk Panjang",type:"Kamar",price:210000,was:250000,rating:4.5,reviews:189,guests:2,bedrooms:1,baths:1,distJam:1.2,distNgarai:2.6,img:"assets/stay-12.svg",gallery:["assets/stay-12.svg","assets/stay-09.svg","assets/stay-05.svg"],badge:"Harga hemat",facilities:["WiFi","Kipas angin","Kamar mandi dalam","Parkir motor"],desc:"Kamar sederhana dan bersih di kawasan kota tua, dekat Benteng Fort de Kock dan Kebun Binatang. Pas untuk backpacker dan perjalanan dinas singkat."}
+];
+const REVIEWS = [
+ {name:"Rina — Jakarta",stars:5,text:"Bangun pagi lihat kabut di ngarai, sarapannya juara. Tuan rumah ramah banget, dibantu carikan sewa motor.",when:"2 minggu lalu"},
+ {name:"Budi & keluarga — Pekanbaru",stars:5,text:"Kamar bersih, air panas lancar, anak-anak betah. Ke Jam Gadang dekat, malam bisa jalan kaki cari kuliner.",when:"1 bulan lalu"},
+ {name:"Sari — Padang",stars:4,text:"Suasana tenang dan sejuk. WiFi kencang buat kerja. Parkir agak sempit untuk mobil besar, tapi dibantu tuan rumah.",when:"1 bulan lalu"}
+];
+const AREAS = ["Semua","Jam Gadang","Ngarai Sianok","Mandiangin","Guguk Panjang","Aur Kuning","Panorama"];
+const FACILITY_FILTERS = ["WiFi cepat","Sarapan","AC","Dapur","Parkir mobil","Air panas"];
+const rupiah = n => "Rp" + Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g,".");
+function nightsBetween(a,b){ const d=(new Date(b)-new Date(a))/86400000; return Math.round(d); }
+function calcPrice(p,nights){ const subtotal=p.price*nights, service=Math.round(subtotal*0.05), tax=Math.round((subtotal+service)*0.10); return {subtotal,service,tax,total:subtotal+service+tax}; }
+function filterProps(list,f){
+  return list.filter(p=>
+    (f.area==="Semua"||p.area===f.area) &&
+    p.price<=f.maxPrice && p.rating>=f.minRating && p.guests>=f.guests &&
+    f.facilities.every(x=>p.facilities.some(y=>y.toLowerCase().includes(x.toLowerCase().replace(" cepat",""))||y===x)) &&
+    (p.name+" "+p.area+" "+p.type).toLowerCase().includes((f.q||"").toLowerCase())
+  ).sort((a,b)=> f.sort==="price-asc"?a.price-b.price : f.sort==="price-desc"?b.price-a.price : f.sort==="rating"?b.rating-a.rating : b.reviews-a.reviews);
+}
+function bookedDates(id){ /* kalender demo deterministik */
+  let h=0; for(const c of id) h=(h*31+c.charCodeAt(0))%997;
+  const out=new Set(), now=new Date();
+  for(let i=2;i<45;i++){ if(((h+i*7)%5)===0){ const d=new Date(now); d.setDate(d.getDate()+i); out.add(d.toISOString().slice(0,10)); } }
+  return out;
+}
+if (typeof module!=="undefined") module.exports={PROPERTIES,calcPrice,filterProps,nightsBetween,bookedDates,rupiah};
+
+if (typeof document!=="undefined"){
+const $=s=>document.querySelector(s), main=$("#main");
+const store={get(k,d){try{return JSON.parse(localStorage.getItem("hb-"+k))??d}catch(e){return d}},set(k,v){try{localStorage.setItem("hb-"+k,JSON.stringify(v))}catch(e){}}};
+let favorites=new Set(store.get("favorites",[])), orders=store.get("orders",[]), user=store.get("user",null);
+let filters={area:"Semua",maxPrice:800000,minRating:0,guests:1,facilities:[],q:"",sort:"populer"};
+let search={checkin:"",checkout:"",guests:2};
+const todayPlus=n=>{const d=new Date();d.setDate(d.getDate()+n);return d.toISOString().slice(0,10)};
+search.checkin=todayPlus(7); search.checkout=todayPlus(9);
+function toast(msg){const t=$("#toast");t.textContent=msg;t.hidden=false;clearTimeout(t._h);t._h=setTimeout(()=>t.hidden=true,2600)}
+function syncChrome(){$("#favCount").hidden=!favorites.size;$("#favCount").textContent=favorites.size;$("#accountBtn").textContent=user?("Halo, "+user.name.split(" ")[0]):"Masuk"}
+function stars(r){return "★".repeat(Math.round(r))+"☆".repeat(5-Math.round(r))}
+function card(p){
+  const fav=favorites.has(p.id), off=p.was?Math.round((1-p.price/p.was)*100):0;
+  return `<article class="card reveal">
+    <div class="card-img"><img src="${p.img}" alt="Foto ilustrasi ${p.name}, ${p.area}" loading="lazy">
+      ${p.badge?`<span class="badge">${p.badge}</span>`:""}${off?`<span class="badge badge-off">-${off}%</span>`:""}
+      <button class="fav ${fav?"on":""}" data-fav="${p.id}" aria-label="${fav?"Hapus dari":"Tambah ke"} favorit ${p.name}" aria-pressed="${fav}">♥</button></div>
+    <div class="card-body">
+      <div class="card-top"><h3>${p.name}</h3><span class="rating" aria-label="Rating ${p.rating} dari ${p.reviews} ulasan">★ ${p.rating} <small>(${p.reviews})</small></span></div>
+      <p class="muted">📍 ${p.area} · ${p.distJam} km ke Jam Gadang</p>
+      <p class="muted">${p.type} · ${p.guests} tamu · ${p.bedrooms} kamar · ${p.baths} kamar mandi</p>
+      <p class="fac">${p.facilities.slice(0,3).join(" · ")}</p>
+      <p class="price">${p.was?`<s>${rupiah(p.was)}</s> `:""}<strong>${rupiah(p.price)}</strong> <span>/malam</span></p>
+      <button class="btn btn-primary btn-block" data-detail="${p.id}">Lihat & pesan</button>
+    </div></article>`;
+}
+function searchBar(){
+  return `<form class="searchbar" id="searchForm" aria-label="Pencarian homestay">
+    <label>Kawasan<select name="area">${AREAS.map(a=>`<option ${filters.area===a?"selected":""}>${a}</option>`).join("")}</select></label>
+    <label>Check-in<input type="date" name="checkin" value="${search.checkin}" min="${todayPlus(0)}" required></label>
+    <label>Check-out<input type="date" name="checkout" value="${search.checkout}" min="${todayPlus(1)}" required></label>
+    <label>Tamu<select name="guests">${[1,2,3,4,5,6,8].map(n=>`<option value="${n}" ${search.guests===n?"selected":""}>${n} tamu</option>`).join("")}</select></label>
+    <button class="btn btn-primary" type="submit">Cari homestay</button></form>`;
+}
+function viewHome(){
+  const featured=[...PROPERTIES].sort((a,b)=>b.rating*b.reviews-a.rating*a.reviews).slice(0,6);
+  const promo=PROPERTIES.filter(p=>p.was).slice(0,3);
+  main.innerHTML=`
+  <section class="hero"><img class="hero-img" src="assets/ngarai.webp" alt="Pemandangan lembah hijau Bukittinggi">
+    <div class="wrap hero-inner reveal">
+      <p class="eyebrow">Kota wisata Sumatera Barat · udara sejuk 22°C</p>
+      <h1>Pulang ke Bukittinggi,<br>menginap seperti di rumah sendiri.</h1>
+      <p class="hero-sub">Homestay pilihan dekat Jam Gadang & Ngarai Sianok — harga transparan, sarapan khas Minang, tuan rumah ramah.</p>
+      ${searchBar()}
+      <p class="hero-stats"><span>★ 4,8 rata-rata rating</span><span>·</span><span>${PROPERTIES.length} homestay pilihan (demo)</span><span>·</span><span>Batal gratis s.d. 3 hari sebelum</span></p>
+    </div></section>
+  <section class="wrap section"><div class="chips" role="group" aria-label="Kategori kawasan">
+    ${AREAS.map(a=>`<button class="chip ${filters.area===a?"on":""}" data-area="${a}">${a}</button>`).join("")}</div></section>
+  <section class="wrap section"><div class="sec-head"><h2>Homestay unggulan</h2><button class="link" data-nav="list">Lihat semua →</button></div>
+    <div class="grid">${featured.map(card).join("")}</div></section>
+  <section class="wrap section"><div class="promo reveal"><div><h2>Promo menginap lebih lama</h2>
+    <p>Menginap 3 malam atau lebih, hemat sampai 20% di homestay bertanda promo. Harga coret sudah termasuk sarapan di properti tertentu.</p>
+    <button class="btn btn-light" data-nav="list">Lihat promo</button></div>
+    <div class="promo-cards">${promo.map(p=>`<button class="promo-card" data-detail="${p.id}"><img src="${p.img}" alt=""><span>${p.name}<br><strong>${rupiah(p.price)}</strong> <s>${rupiah(p.was)}</s></span></button>`).join("")}</div></div></section>
+  <section class="wrap section"><h2>Destinasi sekitar</h2><div class="dest-grid">
+    ${[["Jam Gadang","Ikon kota, kuliner malam, Pasar Atas","assets/stay-05.svg"],["Ngarai Sianok","Lembah hijau & Lubang Jepang","assets/ngarai.webp"],["Benteng Fort de Kock","Jembatan Limpapeh & kebun binatang","assets/stay-11.svg"],["Pasar Aur Kuning","Pusat grosir & oleh-oleh","assets/stay-07.svg"]].map(d=>`<article class="dest reveal"><img src="${d[2]}" alt="Ilustrasi ${d[0]}" loading="lazy"><div><h3>${d[0]}</h3><p>${d[1]}</p></div></article>`).join("")}
+  </div></section>
+  <section class="wrap section"><h2>Kata tamu kami</h2><div class="grid grid-3">
+    ${REVIEWS.map(r=>`<blockquote class="review reveal"><p class="stars" aria-label="${r.stars} dari 5 bintang">${stars(r.stars)}</p><p>“${r.text}”</p><footer>${r.name} · ${r.when}</footer></blockquote>`).join("")}
+  </div><p class="muted small">Ulasan contoh untuk demo.</p></section>
+  <section class="wrap section"><div class="why reveal">
+    ${[["Harga transparan","Rincian per malam, biaya layanan, dan pajak tampil sebelum bayar. Tidak ada biaya siluman."],["Tuan rumah lokal","Disambut keluarga Bukittinggi, dibantu info wisata, kuliner, dan sewa kendaraan."],["Fleksibel","Ubah tanggal atau batalkan gratis sampai 3 hari sebelum check-in (demo)."]].map(w=>`<div><h3>${w[0]}</h3><p>${w[1]}</p></div>`).join("")}
+  </div></section>`;
+  bindCommon(); reveal();
+  $("#searchForm").addEventListener("submit",e=>{e.preventDefault();const f=new FormData(e.target);
+    filters.area=f.get("area");search.checkin=f.get("checkin");search.checkout=f.get("checkout");search.guests=+f.get("guests");filters.guests=search.guests;
+    if(nightsBetween(search.checkin,search.checkout)<1){toast("Tanggal check-out harus setelah check-in");return} viewList();});
+}
+function viewList(){
+  const res=filterProps(PROPERTIES,filters);
+  main.innerHTML=`<section class="wrap section page">
+    <h1>Homestay di Bukittinggi</h1><p class="muted">${res.length} homestay ditemukan · ${search.checkin} → ${search.checkout} · ${search.guests} tamu · data demo</p>
+    ${searchBar()}
+    <div class="list-layout">
+      <aside class="filters" aria-label="Filter">
+        <label>Cari nama/kawasan<input type="search" id="fq" value="${filters.q}" placeholder="mis. ngarai, villa…"></label>
+        <label>Harga maks /malam <strong id="fpLabel">${rupiah(filters.maxPrice)}</strong>
+          <input type="range" id="fp" min="200000" max="800000" step="25000" value="${filters.maxPrice}"></label>
+        <label>Rating minimal<select id="fr">${[0,4.5,4.7,4.8].map(r=>`<option value="${r}" ${filters.minRating===r?"selected":""}>${r?r+" ke atas":"Semua"}</option>`).join("")}</select></label>
+        <fieldset><legend>Fasilitas</legend>${FACILITY_FILTERS.map(f=>`<label class="check"><input type="checkbox" value="${f}" ${filters.facilities.includes(f)?"checked":""}> ${f}</label>`).join("")}</fieldset>
+        <label>Urutkan<select id="fs">${[["populer","Paling populer"],["price-asc","Harga terendah"],["price-desc","Harga tertinggi"],["rating","Rating tertinggi"]].map(o=>`<option value="${o[0]}" ${filters.sort===o[0]?"selected":""}>${o[1]}</option>`).join("")}</select></label>
+        <button class="btn btn-ghost btn-block" id="fReset">Reset filter</button>
+      </aside>
+      <div>${res.length?`<div class="grid grid-2">${res.map(card).join("")}</div>`
+        :`<div class="empty reveal"><h2>Belum ada yang cocok</h2><p>Coba longgarkan harga, rating, atau fasilitasnya.</p><button class="btn btn-primary" id="emptyReset">Reset filter</button></div>`}</div>
+    </div></section>`;
+  bindCommon(); reveal();
+  const rerender=()=>viewList();
+  $("#fq").addEventListener("input",e=>{filters.q=e.target.value;clearTimeout(e.target._h);e.target._h=setTimeout(()=>{viewList();const q=$("#fq");q.focus();q.setSelectionRange(q.value.length,q.value.length)},350)});
+  $("#fp").addEventListener("input",e=>{$("#fpLabel").textContent=rupiah(+e.target.value)});
+  $("#fp").addEventListener("change",e=>{filters.maxPrice=+e.target.value;rerender()});
+  $("#fr").addEventListener("change",e=>{filters.minRating=+e.target.value;rerender()});
+  $("#fs").addEventListener("change",e=>{filters.sort=e.target.value;rerender()});
+  document.querySelectorAll(".filters input[type=checkbox]").forEach(c=>c.addEventListener("change",()=>{
+    filters.facilities=[...document.querySelectorAll(".filters input[type=checkbox]:checked")].map(x=>x.value);rerender()}));
+  const reset=()=>{filters={area:"Semua",maxPrice:800000,minRating:0,guests:1,facilities:[],q:"",sort:"populer"};viewList()};
+  $("#fReset").addEventListener("click",reset); const er=$("#emptyReset"); if(er)er.addEventListener("click",reset);
+  $("#searchForm").addEventListener("submit",e=>{e.preventDefault();const f=new FormData(e.target);
+    filters.area=f.get("area");search.checkin=f.get("checkin");search.checkout=f.get("checkout");search.guests=+f.get("guests");filters.guests=search.guests;viewList()});
+}
+
+function calendarHTML(p){
+  const booked=bookedDates(p.id), now=new Date(), y=now.getFullYear(), m=now.getMonth();
+  let cells=""; const first=new Date(y,m,1), start=(first.getDay()+6)%7, days=new Date(y,m+1,0).getDate();
+  for(let i=0;i<start;i++)cells+="<span></span>";
+  for(let d=1;d<=days;d++){const iso=new Date(y,m,d).toISOString().slice(0,10), past=d<now.getDate();
+    cells+=`<span class="cal-day ${booked.has(iso)?"booked":""} ${past?"past":""}" ${booked.has(iso)?'title="Terisi (demo)"':""}>${d}</span>`}
+  const monthName=first.toLocaleDateString("id-ID",{month:"long",year:"numeric"});
+  return `<div class="calendar" aria-label="Ketersediaan ${monthName} (demo)"><h3>Ketersediaan — ${monthName}</h3>
+    <div class="cal-head">${["Sen","Sel","Rab","Kam","Jum","Sab","Min"].map(d=>`<span>${d}</span>`).join("")}</div>
+    <div class="cal-grid">${cells}</div><p class="muted small"><span class="dot booked"></span> Terisi · <span class="dot free"></span> Tersedia (data demo)</p></div>`;
+}
+function mapHTML(p){
+  return `<div class="map" role="img" aria-label="Peta ilustrasi lokasi ${p.name} di ${p.area}, ${p.distJam} kilometer ke Jam Gadang, ${p.distNgarai} kilometer ke Ngarai Sianok">
+    <svg viewBox="0 0 400 220" aria-hidden="true"><rect width="400" height="220" fill="#dcead9"/>
+    <path d="M0 160 C90 120 150 190 230 150 S360 90 400 110 L400 220 L0 220Z" fill="#b7d3ae"/>
+    <path d="M0 60 C120 90 260 30 400 70" stroke="#fff" stroke-width="14" fill="none"/>
+    <path d="M60 220 C120 140 200 120 330 40" stroke="#fff" stroke-width="10" fill="none"/>
+    <circle cx="200" cy="105" r="10" fill="#e86a2c"/><circle cx="200" cy="105" r="20" fill="#e86a2c" opacity=".25"/>
+    <text x="200" y="88" text-anchor="middle" font-size="13" font-weight="700" fill="#135c49">${p.name}</text>
+    <circle cx="330" cy="42" r="6" fill="#135c49"/><text x="330" y="30" text-anchor="middle" font-size="11" fill="#333">Jam Gadang · ${p.distJam} km</text>
+    <circle cx="70" cy="180" r="6" fill="#135c49"/><text x="70" y="202" text-anchor="middle" font-size="11" fill="#333">Ngarai Sianok · ${p.distNgarai} km</text></svg>
+    <p class="muted small">Peta ilustrasi (demo), bukan peta presisi.</p></div>`;
+}
+function viewDetail(id){
+  const p=PROPERTIES.find(x=>x.id===id)||PROPERTIES[0];
+  const nights=Math.max(1,nightsBetween(search.checkin,search.checkout)), price=calcPrice(p,nights);
+  const fav=favorites.has(p.id);
+  const waText=encodeURIComponent(`Halo, saya tertarik menginap di ${p.name} (${p.area}) tanggal ${search.checkin} s.d. ${search.checkout} untuk ${search.guests} tamu. Masih tersedia? (demo)`);
+  main.innerHTML=`<section class="wrap section page">
+    <button class="link" data-nav="list">← Kembali ke daftar</button>
+    <div class="detail-head"><div><h1>${p.name}</h1>
+      <p class="muted">★ ${p.rating} (${p.reviews} ulasan) · 📍 ${p.area}, Bukittinggi · ${p.type} · data demo</p></div>
+      <button class="btn btn-ghost" data-fav="${p.id}" aria-pressed="${fav}">${fav?"♥ Tersimpan":"♡ Simpan"}</button></div>
+    <div class="gallery reveal"><img class="gal-main" id="galMain" src="${p.gallery[0]}" alt="Foto ilustrasi utama ${p.name}">
+      <div class="gal-thumbs">${p.gallery.map((g,i)=>`<button data-gal="${g}" aria-label="Lihat foto ${i+1} ${p.name}"><img src="${g}" alt="" loading="lazy"></button>`).join("")}</div></div>
+    <div class="detail-layout"><div>
+      <h2>Tentang tempat ini</h2><p>${p.desc}</p>
+      <p class="muted">${p.guests} tamu · ${p.bedrooms} kamar tidur · ${p.baths} kamar mandi · check-in 14.00 · check-out 12.00</p>
+      <h2>Fasilitas</h2><ul class="fac-grid">${p.facilities.map(f=>`<li>✓ ${f}</li>`).join("")}</ul>
+      <h2>Lokasi</h2>${mapHTML(p)}
+      ${calendarHTML(p)}
+      <h2>Aturan rumah</h2><ul class="rules"><li>Check-in mulai 14.00, check-out maks. 12.00 WIB</li>
+      <li>Dilarang merokok di dalam kamar</li><li>Tamu tambahan wajib lapor tuan rumah</li><li>Jaga ketenangan setelah 22.00</li></ul>
+      <h2>Ulasan tamu</h2><div class="grid grid-3">${REVIEWS.map(r=>`<blockquote class="review"><p class="stars">${stars(r.stars)}</p><p>“${r.text}”</p><footer>${r.name} · ${r.when}</footer></blockquote>`).join("")}</div>
+    </div>
+    <aside class="book-box reveal" aria-label="Kotak pemesanan">
+      <p class="price">${p.was?`<s>${rupiah(p.was)}</s> `:""}<strong>${rupiah(p.price)}</strong> <span>/malam</span></p>
+      <form id="bookForm">
+        <label>Check-in<input type="date" name="checkin" value="${search.checkin}" min="${todayPlus(0)}" required></label>
+        <label>Check-out<input type="date" name="checkout" value="${search.checkout}" min="${todayPlus(1)}" required></label>
+        <label>Tamu<select name="guests">${[1,2,3,4,5,6,7,8].map(n=>`<option ${search.guests===n?"selected":""}>${n}</option>`).join("")}</select></label>
+        <div class="price-lines" id="priceLines"></div>
+        <button class="btn btn-primary btn-block" type="submit">Pesan sekarang</button>
+      </form>
+      <a class="btn btn-wa btn-block" href="https://wa.me/${WA_DEMO}?text=${waText}" target="_blank" rel="noopener">Chat WhatsApp (demo)</a>
+      <p class="muted small">Belum ada pembayaran sungguhan — ini simulasi demo. Batal gratis s.d. 3 hari sebelum check-in.</p>
+    </aside></div></section>`;
+  bindCommon(); reveal();
+  document.querySelectorAll("[data-gal]").forEach(b=>b.addEventListener("click",()=>{$("#galMain").src=b.dataset.gal}));
+  const upd=()=>{const f=new FormData($("#bookForm"));const n=nightsBetween(f.get("checkin"),f.get("checkout"));
+    if(n<1){$("#priceLines").innerHTML=`<p class="err">Check-out harus setelah check-in.</p>`;return}
+    const pr=calcPrice(p,n);
+    $("#priceLines").innerHTML=`<p><span>${rupiah(p.price)} × ${n} malam</span><span>${rupiah(pr.subtotal)}</span></p>
+      <p><span>Biaya layanan (5%)</span><span>${rupiah(pr.service)}</span></p>
+      <p><span>Pajak (10%)</span><span>${rupiah(pr.tax)}</span></p>
+      <p class="total"><span>Total</span><span>${rupiah(pr.total)}</span></p>`};
+  $("#bookForm").addEventListener("change",upd); upd();
+  $("#bookForm").addEventListener("submit",e=>{e.preventDefault();const f=new FormData(e.target);
+    search.checkin=f.get("checkin");search.checkout=f.get("checkout");search.guests=+f.get("guests");
+    if(nightsBetween(search.checkin,search.checkout)<1){toast("Tanggal tidak valid");return}
+    if(search.guests>p.guests){toast(`Maksimal ${p.guests} tamu untuk ${p.name}`);return}
+    viewCheckout(p)});
+}
+function viewCheckout(p){
+  const nights=nightsBetween(search.checkin,search.checkout), pr=calcPrice(p,nights);
+  main.innerHTML=`<section class="wrap section page narrow">
+    <button class="link" data-detail="${p.id}">← Kembali ke ${p.name}</button>
+    <h1>Ringkasan pesanan</h1>
+    <div class="summary reveal"><img src="${p.img}" alt=""><div><h2>${p.name}</h2>
+      <p class="muted">${p.area} · ★ ${p.rating} (${p.reviews} ulasan)</p>
+      <p>${search.checkin} → ${search.checkout} · ${nights} malam · ${search.guests} tamu</p></div></div>
+    <div class="price-lines box">
+      <p><span>${rupiah(p.price)} × ${nights} malam</span><span>${rupiah(pr.subtotal)}</span></p>
+      <p><span>Biaya layanan (5%)</span><span>${rupiah(pr.service)}</span></p>
+      <p><span>Pajak (10%)</span><span>${rupiah(pr.tax)}</span></p>
+      <p class="total"><span>Total bayar</span><span>${rupiah(pr.total)}</span></p></div>
+    <form id="payForm" class="form-card">
+      <h2>Data pemesan</h2>
+      <label>Nama lengkap<input name="name" required value="${user?user.name:""}" autocomplete="name" placeholder="Nama sesuai KTP"></label>
+      <label>Nomor WhatsApp<input name="phone" required inputmode="tel" autocomplete="tel" placeholder="08xxxxxxxxxx" pattern="[0-9+ ]{9,16}"></label>
+      <fieldset><legend>Metode pembayaran (simulasi)</legend>
+        ${["Transfer bank","E-wallet","Bayar di lokasi"].map((m,i)=>`<label class="check"><input type="radio" name="method" value="${m}" ${i===0?"checked":""}> ${m}</label>`).join("")}
+      </fieldset>
+      <button class="btn btn-primary btn-block" type="submit">Konfirmasi pesanan — ${rupiah(pr.total)}</button>
+      <p class="muted small">Demo: tidak ada pembayaran atau data yang dikirim ke server. Pesanan tersimpan di perangkat ini saja.</p>
+    </form></section>`;
+  bindCommon(); reveal();
+  $("#payForm").addEventListener("submit",e=>{e.preventDefault();const f=new FormData(e.target);
+    const code="HB-DEMO-"+Math.random().toString(36).slice(2,8).toUpperCase();
+    orders.unshift({code,propertyId:p.id,name:p.name,img:p.img,checkin:search.checkin,checkout:search.checkout,guests:search.guests,total:pr.total,method:f.get("method"),guest:f.get("name"),status:"Menunggu konfirmasi"});
+    store.set("orders",orders); toast("Pesanan demo dibuat: "+code); viewOrders();});
+}
+function viewOrders(){
+  main.innerHTML=`<section class="wrap section page"><h1>Pesanan saya</h1>
+  ${orders.length?orders.map((o,i)=>`<article class="order reveal"><img src="${o.img}" alt="">
+    <div><h2>${o.name}</h2><p class="muted">Kode ${o.code} · ${o.checkin} → ${o.checkout} · ${o.guests} tamu</p>
+    <p>${o.method} · <strong>${rupiah(o.total)}</strong></p>
+    <p>Status: <span class="status ${o.status==="Dibatalkan"?"cancelled":""}">${o.status}</span></p></div>
+    ${o.status!=="Dibatalkan"?`<button class="btn btn-ghost" data-cancel="${i}">Batalkan</button>`:""}</article>`).join("")
+  :`<div class="empty reveal"><h2>Belum ada pesanan</h2><p>Pesanan demo yang kamu buat akan tersimpan di sini, tetap ada setelah halaman dimuat ulang.</p><button class="btn btn-primary" data-nav="list">Cari homestay</button></div>`}
+  </section>`;
+  bindCommon(); reveal();
+  document.querySelectorAll("[data-cancel]").forEach(b=>b.addEventListener("click",()=>{
+    orders[+b.dataset.cancel].status="Dibatalkan";store.set("orders",orders);toast("Pesanan dibatalkan (demo)");viewOrders()}));
+}
+function viewFavorites(){
+  const favs=PROPERTIES.filter(p=>favorites.has(p.id));
+  main.innerHTML=`<section class="wrap section page"><h1>Favorit saya</h1>
+  ${favs.length?`<div class="grid">${favs.map(card).join("")}</div>`
+  :`<div class="empty reveal"><h2>Belum ada favorit</h2><p>Ketuk hati pada homestay untuk menyimpannya. Favorit tersimpan di perangkat ini.</p><button class="btn btn-primary" data-nav="list">Jelajahi homestay</button></div>`}
+  </section>`; bindCommon(); reveal();
+}
+function viewAccount(){
+  main.innerHTML=`<section class="wrap section page narrow"><h1>Akun</h1>
+  ${user?`<div class="form-card reveal"><p>Halo, <strong>${user.name}</strong></p><p class="muted">${user.email} · akun demo lokal</p>
+    <button class="btn btn-ghost" id="logout">Keluar</button></div>`
+  :`<form id="loginForm" class="form-card reveal"><h2>Masuk / daftar (demo)</h2>
+    <label>Nama<input name="name" required autocomplete="name" placeholder="Nama kamu"></label>
+    <label>Email<input name="email" type="email" required autocomplete="email" placeholder="nama@email.com"></label>
+    <button class="btn btn-primary btn-block" type="submit">Masuk</button>
+    <p class="muted small">Demo lokal: tanpa kata sandi, data hanya tersimpan di perangkat ini.</p></form>`}
+  <div class="form-card reveal"><h2>Bantuan & chat</h2>
+    <p>Butuh bantuan memilih homestay atau atur tur Ngarai Sianok?</p>
+    <a class="btn btn-wa" href="https://wa.me/${WA_DEMO}?text=${encodeURIComponent("Halo Homestay Bukittinggi (demo), saya butuh bantuan.")}" target="_blank" rel="noopener">Chat WhatsApp (demo)</a></div>
+  </section>`; bindCommon(); reveal();
+  const lf=$("#loginForm"); if(lf)lf.addEventListener("submit",e=>{e.preventDefault();const f=new FormData(e.target);
+    user={name:f.get("name"),email:f.get("email")};store.set("user",user);syncChrome();toast("Selamat datang, "+user.name);viewAccount()});
+  const lo=$("#logout"); if(lo)lo.addEventListener("click",()=>{user=null;store.set("user",null);syncChrome();viewAccount()});
+}
+function reveal(){const els=document.querySelectorAll(".reveal");
+  if(!("IntersectionObserver" in window)||matchMedia("(prefers-reduced-motion: reduce)").matches){els.forEach(e=>e.classList.add("in"));return}
+  const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add("in");io.unobserve(e.target)}}),{threshold:.08});
+  els.forEach(e=>io.observe(e));}
+function bindCommon(){
+  document.querySelectorAll("[data-nav]").forEach(b=>b.onclick=()=>nav(b.dataset.nav));
+  document.querySelectorAll("[data-detail]").forEach(b=>b.onclick=()=>{viewDetail(b.dataset.detail);scrollTo({top:0})});
+  document.querySelectorAll("[data-area]").forEach(b=>b.onclick=()=>{filters.area=b.dataset.area;viewList();scrollTo({top:0})});
+  document.querySelectorAll("[data-fav]").forEach(b=>b.onclick=()=>{const id=b.dataset.fav;
+    favorites.has(id)?favorites.delete(id):favorites.add(id);
+    store.set("favorites",[...favorites]);syncChrome();
+    toast(favorites.has(id)?"Ditambah ke favorit":"Dihapus dari favorit");
+    const cur=main.querySelector("h1")?.textContent;
+    if(cur==="Favorit saya")viewFavorites(); else if(b.closest(".detail-head"))viewDetail(id);
+    else{b.classList.toggle("on",favorites.has(id));b.setAttribute("aria-pressed",favorites.has(id))}});
+}
+function nav(v){({home:viewHome,list:viewList,orders:viewOrders,favorites:viewFavorites,account:viewAccount}[v]||viewHome)();scrollTo({top:0});
+  document.querySelectorAll(".tabbar button,.topnav button").forEach(b=>b.classList.toggle("active",b.dataset.nav===v))}
+bindCommon(); syncChrome(); viewHome();
+}
