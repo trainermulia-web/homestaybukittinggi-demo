@@ -79,7 +79,7 @@ function viewHome(){
   main.innerHTML=`
   <section class="hero"><img class="hero-img" src="assets/ngarai.webp" alt="Pemandangan lembah hijau Bukittinggi">
     <div class="wrap hero-inner reveal">
-      <p class="eyebrow">Kota wisata Sumatera Barat · udara sejuk 22°C</p>
+      <p class="eyebrow">UI kit v2 · Casual premium · Kota wisata Sumatera Barat</p>
       <h1>Pulang ke Bukittinggi,<br>menginap seperti di rumah sendiri.</h1>
       <p class="hero-sub">Homestay pilihan dekat Jam Gadang & Ngarai Sianok — harga transparan, sarapan khas Minang, tuan rumah ramah.</p>
       ${searchBar()}

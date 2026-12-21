@@ -1,5 +1,9 @@
 # Homestay Bukittinggi — Demo Realistis
 
+Bahasa visual: **UI kit v2 · Casual premium** (gaya pertama: forest green
+`#135c49`, sage, mint, krem, oranye lembut `#d98753`, kartu membulat lembut)
+diterapkan ke layout website booking penuh.
+
 Prototipe UI/UX mobile-first + web desktop untuk homestaybukittinggi.com.
 **Seluruh data adalah contoh (demo):** 10 properti fiktif di kawasan Bukittinggi
 (Jam Gadang, Ngarai Sianok, Mandiangin, Guguk Panjang, Aur Kuning, Panorama),
