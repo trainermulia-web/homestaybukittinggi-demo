@@ -33,6 +33,13 @@ Buka `index.html` langsung, atau serve statis:
 ## Test
 `node --check app.js && node test-demo.cjs`
 
+## Rilis / cache
+GitHub Pages mengirim `Cache-Control: max-age=600` dan HP bisa menyimpan
+`styles.css`/`app.js` lama, jadi `index.html` mereferensikan keduanya dengan
+query versi (`styles.css?v=...`, `app.js?v=...`). **Naikkan `?v=` yang sama
+di kedua referensi setiap rilis** yang mengubah CSS/JS, supaya pengunjung
+langsung dapat file baru tanpa hard-refresh.
+
 ## Foto
 Foto yang sudah ada di repo (`assets/ngarai.webp`, `marapi.webp`, `kayu.webp`,
 `pagi.webp`, ilustrasi Unsplash dari versi sebelumnya) dipakai ulang.
