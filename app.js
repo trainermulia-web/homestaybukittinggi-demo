@@ -58,8 +58,8 @@ function card(p){
       <button class="fav ${fav?"on":""}" data-fav="${p.id}" aria-label="${fav?"Hapus dari":"Tambah ke"} favorit ${p.name}" aria-pressed="${fav}">♥</button></div>
     <div class="card-body">
       <div class="card-top"><h3>${p.name}</h3><span class="rating" aria-label="Rating ${p.rating} dari ${p.reviews} ulasan">★ ${p.rating} <small>(${p.reviews})</small></span></div>
-      <p class="muted">📍 ${p.area} · ${p.distJam} km ke Jam Gadang</p>
-      <p class="muted">${p.type} · ${p.guests} tamu · ${p.bedrooms} kamar · ${p.baths} kamar mandi</p>
+      <p class="muted card-loc">📍 ${p.area} · ${p.distJam} km ke Jam Gadang</p>
+      <p class="muted card-meta">${p.type} · ${p.guests} tamu · ${p.bedrooms} kamar · ${p.baths} kamar mandi</p>
       <p class="fac">${p.facilities.slice(0,3).join(" · ")}</p>
       <p class="price">${p.was?`<s>${rupiah(p.was)}</s> `:""}<strong>${rupiah(p.price)}</strong> <span>/malam</span></p>
       <button class="btn btn-primary btn-block" data-detail="${p.id}">Lihat & pesan</button>
